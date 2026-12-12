@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MFHome | Mines Formula</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/MFHome.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='index.css') }}">
 </head>
 <body>
@@ -12,6 +13,9 @@
         <div>
             <h1>Welcome to MFHome</h1>
             <p class="site-description">Your hub for Mines Formula tools and resources.</p>
+            <nav class="header-nav" aria-label="Site">
+                <a href="{{ url_for('downloads') }}">Downloads</a>
+            </nav>
         </div>
     </header>
 
