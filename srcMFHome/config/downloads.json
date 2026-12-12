@@ -1,3 +1,9 @@
 {
-  "downloads": []
+  "downloads": [
+    {
+      "id": "h3repo",
+      "name": "Harness 3d Tool",
+      "github": "https://github.com/Mines-Formula/harnessing-3d-toolkit"
+    }
+  ]
 }
