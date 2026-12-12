@@ -202,14 +202,44 @@ body {
     display: none;
 }
 
-.header-nav {
+.site-tabs {
     display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-top: 14px;
+    gap: 4px;
+    padding: 0 24px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--accent-navy);
 }
 
-.header-nav a {
+.site-tabs a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 3px 16px 0;
+    border-bottom: 3px solid transparent;
+    color: #d5e0ed;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.site-tabs a:hover,
+.site-tabs a[aria-current="page"] {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--surface);
+}
+
+.site-tabs a[aria-current="page"] {
+    border-bottom-color: var(--accent-orange);
+}
+
+.site-tabs a:focus-visible {
+    outline: 2px solid var(--surface);
+    outline-offset: -4px;
+}
+
+.downloads-sign-in {
+    display: inline-block;
+    margin-top: 6px;
     color: inherit;
     text-underline-offset: 4px;
 }
@@ -277,7 +307,7 @@ body {
     text-decoration: underline;
 }
 
-.header-nav a:focus-visible,
+.downloads-sign-in:focus-visible,
 .download-button:focus-visible {
     outline: 3px solid var(--accent-orange);
     outline-offset: 4px;

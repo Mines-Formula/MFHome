@@ -293,6 +293,15 @@ class DownloadsTest(unittest.TestCase):
         self.assertEqual(response.data, self.data)
         self.assertEqual(response.headers["Content-Disposition"], "attachment; filename=Driver.exe")
 
+    def test_home_and_downloads_share_site_navigation(self):
+        for url, active, inactive in (("/", "/", "/downloads"), ("/downloads", "/downloads", "/")):
+            with self.subTest(url=url):
+                html = self.client.get(url).data
+                self.assertIn(b'aria-label="Main navigation"', html)
+                self.assertIn(f'href="{active}" aria-current="page"'.encode(), html)
+                self.assertIn(f'href="{inactive}"'.encode(), html)
+                self.assertEqual(html.count(b'aria-current="page"'), 1)
+
     def test_offline_display_download_head_range_and_home(self):
         self.assertEqual(self.sync(), 0)
         with patch.object(socket.socket, "connect", side_effect=AssertionError("offline")):
