@@ -94,10 +94,12 @@ def executable_filename(value):
 
 
 def valid_pattern(pattern):
-    if not valid_text(pattern) or not pattern.strip() or re.search(r'[\\/:\x00-\x1f]', pattern):
+    if not nonempty_text(pattern):
+        return False
+    if re.search(r'[\\/:\x00-\x1f]', pattern):
         return False
     # Strip complete character classes before looking for unmatched brackets.
-    remainder = re.sub(r"\[(?:!)?(?:\][^\]]*|[^!\]][^\]]*)\]", "", pattern)
+    remainder = re.sub(r"\[(?>!?)(?:\][^\]]*|[^\]][^\]]*)\]", "", pattern)
     return not re.search(r"[\[\]]", remainder) and "(?!)" not in fnmatch.translate(pattern)
 
 
@@ -219,11 +221,12 @@ def timestamp(value):
 
 
 def project_state(state, project):
+    if not project.repository:
+        return {}
     source = state.get(project.id)
-    if (project.repository and isinstance(source, dict) and source.get("repository") == project.repository
-            and type(source.get("restricted")) is bool):
-        return source
-    return {}
+    if not isinstance(source, dict) or source.get("repository") != project.repository:
+        return {}
+    return source if type(source.get("restricted")) is bool else {}
 
 
 def project_records(state, project):

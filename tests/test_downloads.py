@@ -143,7 +143,7 @@ class DownloadsTest(unittest.TestCase):
         release["assets"].append(dict(release["assets"][0], id=44, name="Other.exe"))
         self.release = release
         self.assertEqual(self.sync(), 1)
-        self.config(dict(PROJECT, asset_pattern="*setup.exe"))
+        self.config(dict(PROJECT, asset_pattern="[Ss]etup*.exe"))
         self.assertEqual(self.sync(), 0)
         self.assertEqual(self.publications()[0]["asset_id"], 43)
         published = self.state()

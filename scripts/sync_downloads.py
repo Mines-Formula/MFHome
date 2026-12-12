@@ -16,7 +16,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "srcMFHome"))
 
 from download_catalog import (  # noqa: E402
-    Settings, load_catalog, load_state, local_installer, managed_path, project_records, project_state,
+    Settings, load_catalog, load_state, local_installer, managed_path, project_records,
 )
 
 from github_releases import CHUNK_SIZE, NETWORK_ERRORS, GitHub, SyncError, select_asset  # noqa: E402
@@ -37,9 +37,12 @@ def is_windows_executable(stream, size):
     header = stream.read(26)
     optional_size = int.from_bytes(header[20:22], "little")
     flags = int.from_bytes(header[22:24], "little")
-    return (header[:4] == b"PE\0\0" and flags & 0x2002 == 0x0002
-            and header[24:26] in (b"\x0b\x01", b"\x0b\x02")
-            and 2 <= optional_size <= size - offset - 24)
+    return all((
+        header[:4] == b"PE\0\0",
+        flags & 0x2002 == 0x0002,
+        header[24:26] in (b"\x0b\x01", b"\x0b\x02"),
+        2 <= optional_size <= size - offset - 24,
+    ))
 
 
 def verified_record(settings, project, record):
@@ -204,8 +207,8 @@ class Synchronizer:
         self.publish_project(project, metadata, records)
 
     def confirm_current(self, project, restricted, records, metadata):
-        if not self.dry_run and not restricted and project_state(self.state, project).get("restricted"):
-            self.update_source(project, False, records)
+        if not self.dry_run:
+            self.update_source(project, restricted, records)
         LOG.info("%s: %s is already current", project.id, metadata["version"])
 
     def previous_installers(self, project, records):
@@ -236,8 +239,7 @@ class Synchronizer:
 
     def synchronize(self, projects):
         retry_at = self.state.get(RETRY_STATE_KEY, 0)
-        if isinstance(retry_at, (int, float)) and time.time() < retry_at < 10**12:
-            self.github.rate_limited_until = max(self.github.rate_limited_until, retry_at)
+        self.restore_rate_limit(retry_at)
         errors = 0
         for project in projects:
             try:
@@ -248,9 +250,17 @@ class Synchronizer:
         self.save_rate_limit(retry_at)
         return errors
 
+    def restore_rate_limit(self, retry_at):
+        if not isinstance(retry_at, (int, float)):
+            return
+        if time.time() < retry_at < 10**12:
+            self.github.rate_limited_until = max(self.github.rate_limited_until, retry_at)
+
     def save_rate_limit(self, retry_at):
         updated = self.github.rate_limited_until
-        if not self.dry_run and updated > time.time() and updated != retry_at:
+        if self.dry_run or updated <= time.time():
+            return
+        if updated != retry_at:
             self.state[RETRY_STATE_KEY] = updated
             write_state(self.settings, self.state)
 

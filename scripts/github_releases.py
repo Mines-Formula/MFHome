@@ -3,6 +3,7 @@
 import fnmatch
 import http.client
 import json
+import re
 import time
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError
@@ -42,7 +43,7 @@ class RetryableError(SyncError):
 
 
 class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(self, *args, **kwargs):
         return None
 
 
@@ -60,6 +61,27 @@ def retry_date(value):
         return max(0, parsedate_to_datetime(value).timestamp() - time.time())
     except (ValueError, OverflowError):
         return 0
+
+
+def authorization_header(token):
+    if not re.fullmatch(r"[!-~]+", token):
+        raise SyncError("GitHub token contains invalid characters")
+    return f"Bearer {token}"
+
+
+def rate_limit_reset(headers):
+    reset = headers.get("X-RateLimit-Reset", "")
+    if re.fullmatch(r"[0-9]{1,12}", reset):
+        return int(reset) - time.time()
+    return 0
+
+
+def has_rate_limit(error, delay):
+    if error.code == 429 or delay:
+        return True
+    if error.headers.get("X-RateLimit-Remaining") == "0":
+        return True
+    return bool(error.fp and b"rate limit" in error.read(8192).lower())
 
 
 class GitHub:
@@ -89,9 +111,7 @@ class GitHub:
             return headers
         headers["X-GitHub-Api-Version"] = "2022-11-28"
         if authenticated and self.token:
-            if not self.token.isascii() or not self.token.isprintable() or " " in self.token:
-                raise SyncError("GitHub token contains invalid characters")
-            headers["Authorization"] = f"Bearer {self.token}"
+            headers["Authorization"] = authorization_header(self.token)
         return headers
 
     def follow_redirects(self, url, binary, authenticated):
@@ -132,29 +152,28 @@ class GitHub:
 
     @staticmethod
     def redirect(url, location, binary):
+        if not location:
+            raise SyncError("GitHub redirect had no destination")
         try:
-            new_url = urljoin(url, location or "")
+            new_url = urljoin(url, location)
             target = urlsplit(new_url)
         except ValueError:
             raise SyncError("GitHub returned a malformed redirect") from None
         hosts = {"api.github.com"} | (ASSET_HOSTS if binary else set())
-        if not location or target.scheme != "https" or target.netloc not in hosts:
+        if target.scheme != "https" or target.netloc not in hosts:
             raise SyncError("GitHub returned an unexpected download redirect")
         return new_url
 
     def check_rate_limit(self, error, delay):
         if error.code not in (403, 429):
             return
-        remaining = error.headers.get("X-RateLimit-Remaining")
-        if remaining == "0":
-            reset = error.headers.get("X-RateLimit-Reset", "")
-            if reset.isascii() and reset.isdigit() and len(reset) <= 12:
-                delay = max(delay, int(reset) - time.time())
-        secondary = error.code == 403 and error.fp and b"rate limit" in error.read(8192).lower()
-        if remaining == "0" or secondary or error.code == 429 or delay:
-            delay = max(60, delay)
-            self.rate_limited_until = time.time() + delay
-            raise SyncError(f"GitHub rate limit reached. Wait at least {int(delay + 0.999)} seconds before retrying.")
+        if not has_rate_limit(error, delay):
+            return
+        if error.headers.get("X-RateLimit-Remaining") == "0":
+            delay = max(delay, rate_limit_reset(error.headers))
+        delay = max(60, delay)
+        self.rate_limited_until = time.time() + delay
+        raise SyncError(f"GitHub rate limit reached. Wait at least {int(delay + 0.999)} seconds before retrying.")
 
     def latest_release(self, project):
         path = f"/repos/{project.repository}/releases/latest"
@@ -188,11 +207,16 @@ def read_release(response):
 
 
 def validate_release(release):
-    if (not isinstance(release, dict) or release.get("draft") is not False
-            or release.get("prerelease") is not False):
+    if not isinstance(release, dict):
+        raise SyncError("GitHub returned incomplete release metadata")
+    if release.get("draft") is not False or release.get("prerelease") is not False:
         raise SyncError("GitHub did not return a published stable release")
-    if (not positive_integer(release.get("id")) or not nonempty_text(release.get("tag_name"))
-            or not isinstance(release.get("assets"), list)):
+    valid_fields = (
+        positive_integer(release.get("id")),
+        nonempty_text(release.get("tag_name")),
+        isinstance(release.get("assets"), list),
+    )
+    if not all(valid_fields):
         raise SyncError("GitHub returned incomplete release metadata")
 
 
