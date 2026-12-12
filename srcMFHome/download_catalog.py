@@ -63,13 +63,11 @@ class Installer:
 
 
 def safe_component(value):
-    return (
-        isinstance(value, str)
-        and bool(value)
-        and not value.startswith(".")
-        and not value.endswith((" ", "."))
-        and not re.search(r'[\\/:*?"<>|\x00-\x1f\x7f\ud800-\udfff]', value)
-    )
+    if not isinstance(value, str) or not value:
+        return False
+    if value.startswith(".") or value.endswith((" ", ".")):
+        return False
+    return not re.search(r'[\\/:*?"<>|\x00-\x1f\x7f\ud800-\udfff]', value)
 
 
 def safe_manual_path(value):
@@ -83,6 +81,18 @@ def valid_text(value):
     return isinstance(value, str) and not re.search(r"[\ud800-\udfff]", value)
 
 
+def nonempty_text(value):
+    return valid_text(value) and bool(value.strip())
+
+
+def positive_integer(value):
+    return type(value) is int and value > 0
+
+
+def executable_filename(value):
+    return safe_component(value) and value.lower().endswith(".exe")
+
+
 def valid_pattern(pattern):
     if not valid_text(pattern) or not pattern.strip() or re.search(r'[\\/:\x00-\x1f]', pattern):
         return False
@@ -93,76 +103,101 @@ def valid_pattern(pattern):
 
 def parse_project(entry):
     name = entry.get("name")
-    if not valid_text(name) or not name.strip():
+    if not nonempty_text(name):
         raise ValueError("name must be a nonempty string")
     description = entry.get("description")
     if description is not None and not valid_text(description):
         raise ValueError("description must be a string")
     if ("github" in entry) == ("path" in entry):
         raise ValueError("supply exactly one of github or path")
-    common = {"id": entry["id"], "name": name.strip(), "description": description}
-    if "path" in entry:
-        path = entry["path"]
-        if not safe_manual_path(path):
-            raise ValueError("path must be relative to downloads and outside the github directory")
-        version = entry.get("version")
-        if version is not None and (not valid_text(version) or not version.strip()):
-            raise ValueError("version must be a nonempty string")
-        if "asset_pattern" in entry:
-            raise ValueError("asset_pattern requires a GitHub source")
-        return Project(**common, path=path, version=version)
+    source = manual_source(entry) if "path" in entry else github_source(entry)
+    return Project(entry["id"], name.strip(), description, **source)
 
-    url = entry["github"]
-    match = REPOSITORY.fullmatch(url) if isinstance(url, str) else None
-    if not match:
-        raise ValueError("github must be an HTTPS github.com owner/repository URL")
-    owner, repository = match.groups()
-    repository = repository.lower().removesuffix(".git")
-    if not repository or not safe_component(repository):
-        raise ValueError("invalid GitHub repository name")
+
+def manual_source(entry):
+    path = entry["path"]
+    if not safe_manual_path(path):
+        raise ValueError("path must be relative to downloads and outside the github directory")
+    version = entry.get("version")
+    if version is not None and not nonempty_text(version):
+        raise ValueError("version must be a nonempty string")
+    if "asset_pattern" in entry:
+        raise ValueError("asset_pattern requires a GitHub source")
+    return {"path": path, "version": version}
+
+
+def github_source(entry):
     pattern = entry.get("asset_pattern")
     if "asset_pattern" in entry and not valid_pattern(pattern):
         raise ValueError("asset_pattern must be a filename glob with valid character classes")
     if "version" in entry:
         raise ValueError("GitHub versions come from the release tag")
-    return Project(**common, repository=f"{owner.lower()}/{repository}", asset_pattern=pattern)
+    return {"repository": parse_repository(entry["github"]), "asset_pattern": pattern}
+
+
+def parse_repository(url):
+    match = REPOSITORY.fullmatch(url) if isinstance(url, str) else None
+    if not match:
+        raise ValueError("github must be an HTTPS github.com owner/repository URL")
+    owner, repository = match.groups()
+    repository = repository.lower().removesuffix(".git")
+    if not safe_component(repository):
+        raise ValueError("invalid GitHub repository name")
+    return f"{owner.lower()}/{repository}"
+
+
+def entry_id(entry):
+    return entry.get("id") if isinstance(entry, dict) else None
+
+
+def catalog_project(entry, counts):
+    project_id = entry_id(entry)
+    if not isinstance(project_id, str) or not PROJECT_ID.fullmatch(project_id):
+        raise ValueError("id must be 1-64 lowercase letters, digits, hyphens or underscores, starting alphanumeric")
+    if counts[project_id] > 1:
+        raise ValueError(f"duplicate id '{project_id}'")
+    return parse_project(entry)
+
+
+def read_catalog(settings):
+    with settings.config.open(encoding="utf-8-sig") as stream:
+        entries = json.load(stream)["downloads"]
+    if not isinstance(entries, list):
+        raise ValueError("downloads must be an array")
+    return entries
 
 
 def load_catalog(settings):
     try:
-        with settings.config.open(encoding="utf-8-sig") as stream:
-            entries = json.load(stream)["downloads"]
-        if not isinstance(entries, list):
-            raise ValueError("downloads must be an array")
+        entries = read_catalog(settings)
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         LOG.error("Cannot read downloads configuration %s. Expected an object with a downloads array.", settings.config)
         return {}, 1
 
-    ids = Counter(
-        entry["id"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("id"), str)
-    )
+    ids = Counter(project_id for project_id in map(entry_id, entries) if isinstance(project_id, str))
     projects = {}
     errors = 0
     for index, entry in enumerate(entries, 1):
         try:
-            project_id = entry.get("id") if isinstance(entry, dict) else None
-            if not isinstance(project_id, str) or not PROJECT_ID.fullmatch(project_id):
-                raise ValueError("id must be 1-64 lowercase letters, digits, hyphens or underscores, starting alphanumeric")
-            if ids[project_id] > 1:
-                raise ValueError(f"duplicate id '{project_id}'")
-            projects[project_id] = parse_project(entry)
+            project = catalog_project(entry, ids)
+            projects[project.id] = project
         except ValueError as exc:
             LOG.error("Downloads entry %d is invalid (%s)", index, exc)
             errors += 1
     return projects, errors
 
 
+def read_state(settings):
+    with settings.state.open(encoding="utf-8") as stream:
+        state = json.load(stream)
+    if not isinstance(state, dict):
+        raise ValueError("expected a state object")
+    return state
+
+
 def load_state(settings, *, writing=False):
     try:
-        with settings.state.open(encoding="utf-8") as stream:
-            state = json.load(stream)
-        if isinstance(state, dict):
-            return state
+        return read_state(settings)
     except FileNotFoundError:
         return {}
     except OSError:
@@ -195,51 +230,70 @@ def project_records(state, project):
     records = project_state(state, project).get("publications")
     if not isinstance(records, list):
         return []
-    return [
-        record for record in records
-        if isinstance(record, dict)
-        and record.get("repository") == project.repository
-        and type(record.get("restricted")) is bool
-        and isinstance(record.get("artifact"), str) and ARTIFACT.fullmatch(record["artifact"])
-        and isinstance(record.get("sha256"), str) and SHA256.fullmatch(record["sha256"])
-        and safe_component(record.get("filename")) and record["filename"].lower().endswith(".exe")
-        and type(record.get("size")) is int and record["size"] > 0
-        and valid_text(record.get("version")) and record["version"]
-    ]
+    return [record for record in records if valid_record(record, project.repository)]
+
+
+RECORD_FIELDS = {
+    "restricted": lambda value: type(value) is bool,
+    "artifact": lambda value: isinstance(value, str) and ARTIFACT.fullmatch(value),
+    "sha256": lambda value: isinstance(value, str) and SHA256.fullmatch(value),
+    "filename": executable_filename,
+    "size": positive_integer,
+    "version": nonempty_text,
+}
+
+
+def valid_record(record, repository):
+    if not isinstance(record, dict) or record.get("repository") != repository:
+        return False
+    return all(validate(record.get(field)) for field, validate in RECORD_FIELDS.items())
 
 
 def checked_path(root, parts):
     """Reject links, including links to other locations inside the storage tree."""
-    path = root
+    paths = [root]
     for part in parts:
-        if path.is_symlink() or path.is_junction():
-            raise ValueError("symlinks and junctions are forbidden in download storage")
-        path /= part
-    if path.is_symlink() or path.is_junction():
+        paths.append(paths[-1] / part)
+    if any(path.is_symlink() or path.is_junction() for path in paths):
         raise ValueError("symlinks and junctions are forbidden in download storage")
-    return path
+    return paths[-1]
 
 
 def managed_path(settings, project, artifact):
     return checked_path(settings.downloads, ("github", project.id, f"{artifact}.exe"))
 
 
+def file_info(path):
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or not info.st_size:
+        raise ValueError("installer must be a nonempty file")
+    return info
+
+
+def manual_installer(settings, project):
+    path = checked_path(settings.downloads, project.path.split("/"))
+    info = file_info(path)
+    updated = datetime.fromtimestamp(info.st_mtime, timezone.utc)
+    return Installer(path, path.name, project.version, info.st_size, updated)
+
+
+def published_installer(settings, project, record):
+    path = managed_path(settings, project, record["artifact"])
+    size = file_info(path).st_size
+    if size != record["size"]:
+        raise ValueError("installer size differs from published size")
+    return Installer(
+        path, record["filename"], record["version"], size,
+        timestamp(record.get("downloaded_at")), record["artifact"], record["sha256"],
+    )
+
+
 def local_installer(settings, project, record=None):
     try:
         if project.path:
-            path = checked_path(settings.downloads, project.path.split("/"))
-            info = path.stat()
-            if stat.S_ISREG(info.st_mode) and info.st_size > 0:
-                updated = datetime.fromtimestamp(info.st_mtime, timezone.utc)
-                return Installer(path, path.name, project.version, info.st_size, updated)
-        elif record:
-            path = managed_path(settings, project, record["artifact"])
-            info = path.stat()
-            if stat.S_ISREG(info.st_mode) and info.st_size == record["size"]:
-                return Installer(
-                    path, record["filename"], record["version"], info.st_size,
-                    timestamp(record.get("downloaded_at")), record["artifact"], record["sha256"],
-                )
+            return manual_installer(settings, project)
+        if record:
+            return published_installer(settings, project, record)
     except (OSError, ValueError, OverflowError):
         pass
     return None

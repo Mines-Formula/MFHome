@@ -31,11 +31,11 @@ PROJECT = {"id": "tool", "name": "Team Tool", "github": "https://github.com/Team
 MANUAL = {"id": "driver", "name": "Driver", "path": "manual/Driver.exe", "version": "1.0"}
 
 
-def make_release(data, version="v1", release_id=1, asset_id=42, name="Setup.EXE"):
+def make_release(data, version="v1", release_id=1, asset_id=42):
     return {
         "id": release_id, "tag_name": version, "draft": False, "prerelease": False,
         "assets": [{
-            "id": asset_id, "name": name, "state": "uploaded", "size": len(data),
+            "id": asset_id, "name": "Setup.EXE", "state": "uploaded", "size": len(data),
             "updated_at": "2026-12-12T15:00:00Z",
             "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
         }],

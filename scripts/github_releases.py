@@ -1,0 +1,239 @@
+"""GitHub REST client and stable release asset selection for MFHome."""
+
+import fnmatch
+import http.client
+import json
+import time
+from email.utils import parsedate_to_datetime
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from download_catalog import SHA256, nonempty_text, positive_integer, safe_component, timestamp
+
+API = "https://api.github.com"
+ASSET_HOSTS = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
+               "github-releases.githubusercontent.com"}
+NETWORK_ERRORS = (OSError, http.client.HTTPException)
+CHUNK_SIZE = 1024 * 1024
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+TRANSIENT_STATUSES = {408, 500, 502, 503, 504}
+
+
+class SyncError(Exception):
+    pass
+
+
+class GitHubError(SyncError):
+    def __init__(self, status):
+        self.status = status
+        reason = {
+            401: "check the GitHub token",
+            403: "check repository access and token permissions",
+            404: "repository, published stable release, or asset could not be found",
+        }.get(status, "request failed")
+        super().__init__(f"GitHub HTTP {status} ({reason})")
+
+
+class RetryableError(SyncError):
+    def __init__(self, message, delay=0):
+        super().__init__(message)
+        self.delay = delay
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def retry_after(value):
+    if not value:
+        return 0
+    try:
+        return max(0, int(value))
+    except ValueError:
+        return retry_date(value)
+
+
+def retry_date(value):
+    try:
+        return max(0, parsedate_to_datetime(value).timestamp() - time.time())
+    except (ValueError, OverflowError):
+        return 0
+
+
+class GitHub:
+    def __init__(self, token=None, opener=None, sleeper=time.sleep):
+        self.token = token
+        self.opener = opener or build_opener(NoRedirect()).open
+        self.sleep = sleeper
+        self.rate_limited_until = 0
+
+    def open(self, path, *, binary=False, authenticated=False):
+        if time.time() < self.rate_limited_until:
+            raise SyncError("GitHub rate limit is active. Try again after the indicated wait.")
+        url = API + path
+        for backoff in (1, 2):
+            try:
+                return self.follow_redirects(url, binary, authenticated)
+            except RetryableError as exc:
+                self.sleep(max(exc.delay, backoff))
+        return self.follow_redirects(url, binary, authenticated)
+
+    def headers(self, url, binary, authenticated):
+        headers = {
+            "User-Agent": "MFHome-download-sync",
+            "Accept": "application/octet-stream" if binary else "application/vnd.github+json",
+        }
+        if urlsplit(url).hostname != "api.github.com":
+            return headers
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
+        if authenticated and self.token:
+            if not self.token.isascii() or not self.token.isprintable() or " " in self.token:
+                raise SyncError("GitHub token contains invalid characters")
+            headers["Authorization"] = f"Bearer {self.token}"
+        return headers
+
+    def follow_redirects(self, url, binary, authenticated):
+        for _ in range(6):
+            try:
+                return self.request(url, self.headers(url, binary, authenticated))
+            except HTTPError as exc:
+                url = self.redirect_after_error(url, exc, binary)
+        raise SyncError("GitHub sent too many redirects")
+
+    def redirect_after_error(self, url, response, binary):
+        with response:
+            if response.code not in REDIRECT_STATUSES:
+                self.raise_http_error(response)
+            return self.redirect(url, response.headers.get("Location"), binary)
+
+    def request(self, url, headers):
+        try:
+            response = self.opener(Request(url, headers=headers), timeout=30)
+        except HTTPError:
+            raise
+        except NETWORK_ERRORS:
+            raise RetryableError("GitHub connection failed or timed out") from None
+        except ValueError:
+            raise SyncError("GitHub request was malformed") from None
+        if response.status == 200:
+            return response
+        response.close()
+        raise GitHubError(response.status)
+
+    def raise_http_error(self, response):
+        delay = retry_after(response.headers.get("Retry-After"))
+        self.check_rate_limit(response, delay)
+        error = GitHubError(response.code)
+        if response.code in TRANSIENT_STATUSES and delay <= 10:
+            raise RetryableError(str(error), delay) from None
+        raise error from None
+
+    @staticmethod
+    def redirect(url, location, binary):
+        try:
+            new_url = urljoin(url, location or "")
+            target = urlsplit(new_url)
+        except ValueError:
+            raise SyncError("GitHub returned a malformed redirect") from None
+        hosts = {"api.github.com"} | (ASSET_HOSTS if binary else set())
+        if not location or target.scheme != "https" or target.netloc not in hosts:
+            raise SyncError("GitHub returned an unexpected download redirect")
+        return new_url
+
+    def check_rate_limit(self, error, delay):
+        if error.code not in (403, 429):
+            return
+        remaining = error.headers.get("X-RateLimit-Remaining")
+        if remaining == "0":
+            reset = error.headers.get("X-RateLimit-Reset", "")
+            if reset.isascii() and reset.isdigit() and len(reset) <= 12:
+                delay = max(delay, int(reset) - time.time())
+        secondary = error.code == 403 and error.fp and b"rate limit" in error.read(8192).lower()
+        if remaining == "0" or secondary or error.code == 429 or delay:
+            delay = max(60, delay)
+            self.rate_limited_until = time.time() + delay
+            raise SyncError(f"GitHub rate limit reached. Wait at least {int(delay + 0.999)} seconds before retrying.")
+
+    def latest_release(self, project):
+        path = f"/repos/{project.repository}/releases/latest"
+        try:
+            response = self.open(path)
+        except GitHubError as exc:
+            if exc.status != 404 or not self.token:
+                raise
+            response = self.open(path, authenticated=True)
+            return read_release(response), True
+        return read_release(response), False
+
+    def asset(self, project, metadata):
+        return self.open(
+            f"/repos/{project.repository}/releases/assets/{metadata['asset_id']}",
+            binary=True, authenticated=metadata["restricted"],
+        )
+
+
+def read_release(response):
+    try:
+        with response:
+            payload = response.read(16 * CHUNK_SIZE + 1)
+        if len(payload) > 16 * CHUNK_SIZE:
+            raise SyncError("GitHub release metadata exceeds 16 MiB")
+        return json.loads(payload)
+    except (ValueError, RecursionError):
+        raise SyncError("GitHub returned invalid release metadata") from None
+    except NETWORK_ERRORS:
+        raise SyncError("GitHub release metadata download was interrupted") from None
+
+
+def validate_release(release):
+    if (not isinstance(release, dict) or release.get("draft") is not False
+            or release.get("prerelease") is not False):
+        raise SyncError("GitHub did not return a published stable release")
+    if (not positive_integer(release.get("id")) or not nonempty_text(release.get("tag_name"))
+            or not isinstance(release.get("assets"), list)):
+        raise SyncError("GitHub returned incomplete release metadata")
+
+
+def matches_asset(asset, pattern):
+    if not isinstance(asset, dict) or asset.get("state") != "uploaded":
+        return False
+    name = asset.get("name")
+    if not isinstance(name, str) or not name.lower().endswith(".exe"):
+        return False
+    return not pattern or fnmatch.fnmatchcase(name.lower(), pattern.lower())
+
+
+def select_asset(project, release, restricted):
+    validate_release(release)
+    candidates = [
+        asset for asset in release["assets"]
+        if matches_asset(asset, project.asset_pattern)
+    ]
+    if len(candidates) != 1:
+        raise SyncError(f"found {len(candidates)} matching uploaded .exe assets. Check the release and asset_pattern.")
+    asset = candidates[0]
+    if not all((positive_integer(asset.get("id")), safe_component(asset["name"]), positive_integer(asset.get("size")))):
+        raise SyncError("GitHub returned invalid installer metadata")
+    try:
+        timestamp(asset.get("updated_at"))
+    except (ValueError, OverflowError):
+        raise SyncError("GitHub returned an invalid asset modification timestamp") from None
+    return {
+        "repository": project.repository, "restricted": restricted, "version": release["tag_name"],
+        "release_id": release["id"], "asset_id": asset["id"], "filename": asset["name"],
+        "size": asset["size"], "asset_updated_at": asset["updated_at"],
+        "asset_digest": asset_digest(asset.get("digest")),
+    }
+
+
+def asset_digest(value):
+    if not value:
+        return None
+    if not isinstance(value, str) or not value.startswith("sha256:"):
+        raise SyncError("GitHub returned an invalid asset SHA-256 digest")
+    digest = value.removeprefix("sha256:").lower()
+    if not SHA256.fullmatch(digest):
+        raise SyncError("GitHub returned an invalid asset SHA-256 digest")
+    return digest
