@@ -32,7 +32,8 @@ repository you control and place the named local file on disk before using the e
       "name": "Telemetry Tool",
       "description": "View and export telemetry.",
       "github": "https://github.com/YourOrg/TelemetryTool",
-      "asset_pattern": "*Setup-x64.exe"
+      "asset_pattern": "*Setup-x64.exe",
+      "include_prereleases": true
     },
     {
       "id": "can-driver",
@@ -48,9 +49,14 @@ repository you control and place the named local file on disk before using the e
 - Each entry needs a unique `id` and a `name`. IDs start with a lowercase letter
   or digit and use up to 64 lowercase letters, digits, hyphens, or underscores.
   Keep the ID stable to preserve the download URL. `description` is optional.
-- GitHub projects must publish a stable release with an uploaded Windows PE
-  executable asset. Drafts, prereleases, and generated source archives do not
-  qualify. With a single uploaded `.exe`, omit `asset_pattern`. With several,
+- GitHub projects use the latest stable release by default. Set
+  `"include_prereleases": true` on a GitHub entry to use the most recently
+  published release by publication date, including prereleases. MFHome labels
+  prerelease installers on the page. Removing the option stops MFHome from
+  serving that project's prerelease installers.
+- The selected release needs an uploaded Windows PE executable. Drafts and
+  generated source archives do not qualify. With a single uploaded `.exe`,
+  omit `asset_pattern`. With several,
   specify a case-insensitive filename glob that matches exactly one, such as
   `*Setup-x64.exe` or `Installer-[0-9]*.exe`. The version comes from the release
   tag, and replacing an asset under the same tag can trigger an update.
@@ -75,7 +81,8 @@ successful sync. A new local entry becomes available as soon as its file exists.
 ## Private GitHub repositories
 
 MFHome has no application-wide login. The updater checks the latest release
-anonymously first. If that returns 404, an optional
+anonymously first. For projects that opt into prereleases, it checks the
+repository's release list instead. If the request returns 404, an optional
 `MFHOME_DOWNLOADS_GITHUB_TOKEN` lets it try again. A release that requires that
 token is marked restricted. Use a fine-grained token scoped to the intended
 repositories with **Contents: Read-only** access and expose it only to the
@@ -192,8 +199,8 @@ use separate checkouts and should always use separate data directories.
   missing for a restricted installer, use the Downloads sign-in link after
   the site administrator has configured HTTPS and credentials.
 - If a GitHub update fails, the last working installer stays available.
-  Check that the release is stable, the asset pattern matches exactly one
-  uploaded `.exe`, and the updater can reach GitHub. A size or digest error
+  Check that the release is allowed by the project's release policy, the asset
+  pattern matches exactly one uploaded `.exe`, and the updater can reach GitHub. A size or digest error
   can also mean the asset was replaced during the run. Retry after GitHub's
   stated wait when rate limited.
 - The default retention is two successful publications per project. Override

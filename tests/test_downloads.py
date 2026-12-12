@@ -120,6 +120,71 @@ class DownloadsTest(unittest.TestCase):
         self.assertEqual(len(self.requests), 3)
         self.assertEqual(self.publications()[0], current)
 
+    def test_prerelease_option_requires_a_github_source_and_boolean(self):
+        self.config(
+            dict(PROJECT, include_prereleases=True),
+            dict(PROJECT, id="bad-flag", include_prereleases="true"),
+            dict(MANUAL, include_prereleases=False),
+        )
+        with self.assertLogs(level="ERROR"):
+            projects, errors = load_catalog(self.settings)
+        self.assertEqual(errors, 2)
+        self.assertEqual(set(projects), {"tool"})
+        self.assertTrue(projects["tool"].include_prereleases)
+
+    def test_prerelease_opt_in_selects_newest_publication_across_pages(self):
+        stable = dict(make_release(self.data, "v1"), published_at="2026-12-01T00:00:00Z")
+        preview = dict(make_release(self.data, "v2-beta", 2, 43), prerelease=True, published_at="2026-12-02T00:00:00Z")
+        draft = dict(preview, id=3, tag_name="v3-draft", draft=True, published_at=None)
+        self.config(dict(PROJECT, include_prereleases=True))
+
+        def open_releases(request, timeout):
+            url = request.full_url
+            if url.endswith("page=1"):
+                response = Response(json.dumps([draft, stable]).encode())
+                response.headers = {"Link": '<https://example.invalid/untrusted>; rel="next"'}
+                return response
+            if url.endswith("page=2"):
+                self.assertTrue(url.startswith("https://api.github.com/repos/team/tool/releases?"))
+                return Response(json.dumps([preview]).encode())
+            self.assertTrue(url.endswith("/releases/assets/43"))
+            return self.open(request, timeout)
+
+        self.github = GitHub(opener=open_releases)
+        self.assertEqual(self.sync(dry_run=True), 0)
+        self.assertFalse(self.settings.state.exists())
+        self.assertEqual(self.sync(), 0)
+        self.assertEqual(self.publications()[0]["version"], "v2-beta")
+        self.assertTrue(self.publications()[0]["prerelease"])
+        self.assertIn(b"Prerelease", self.client.get("/downloads").data)
+        self.assertEqual(self.download().data, self.data)
+        direct_url = self.client.get("/downloads/tool/download").location
+        self.config(PROJECT)
+        self.assertEqual(self.client.get(direct_url).status_code, 404)
+        self.assertEqual(self.download().status_code, 404)
+
+    def test_private_prerelease_remains_restricted(self):
+        preview = dict(self.release, prerelease=True, published_at="2026-12-02T00:00:00Z")
+        self.config(dict(PROJECT, include_prereleases=True))
+
+        def open_private(request, timeout):
+            url = request.full_url
+            if not request.get_header("Authorization"):
+                raise HTTPError(url, 404, "", {}, None)
+            if "/releases?" in url:
+                return Response(json.dumps([preview]).encode())
+            self.assertTrue(url.endswith("/releases/assets/42"))
+            return Response(self.data)
+
+        self.github = GitHub(token="test-secret", opener=open_private)
+        self.assertEqual(self.sync(), 0)
+        self.assertNotIn(b"Team Tool", self.client.get("/downloads").data)
+        self.assertEqual(self.download().status_code, 404)
+        with patch.dict(os.environ, MFHOME_DOWNLOADS_USERNAME="team", MFHOME_DOWNLOADS_PASSWORD="pw"):
+            auth = {"Authorization": "Basic " + base64.b64encode(b"team:pw").decode()}
+            self.assertIn(b"Prerelease", self.client.get("/downloads", headers=auth).data)
+            self.assertEqual(self.download(headers=auth).data, self.data)
+
     def test_new_release_and_replacement_within_release(self):
         self.assertEqual(self.sync(), 0)
         v1 = self.client.get("/downloads/tool/download").location

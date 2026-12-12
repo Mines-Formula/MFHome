@@ -1,4 +1,4 @@
-"""GitHub REST client and stable release asset selection for MFHome."""
+"""GitHub REST client and release asset selection for MFHome."""
 
 import fnmatch
 import http.client
@@ -6,6 +6,7 @@ import json
 import re
 import time
 from email.utils import parsedate_to_datetime
+from itertools import count
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -31,7 +32,7 @@ class GitHubError(SyncError):
         reason = {
             401: "check the GitHub token",
             403: "check repository access and token permissions",
-            404: "repository, published stable release, or asset could not be found",
+            404: "repository, published release, or asset could not be found",
         }.get(status, "request failed")
         super().__init__(f"GitHub HTTP {status} ({reason})")
 
@@ -177,16 +178,39 @@ class GitHub:
         self.rate_limited_until = time.time() + delay
         raise SyncError(f"GitHub rate limit reached. Wait at least {int(delay + 0.999)} seconds before retrying.")
 
-    def latest_release(self, project):
-        path = f"/repos/{project.repository}/releases/latest"
+    def open_public_or_private(self, path):
         try:
-            response = self.open(path)
+            return self.open(path), False
         except GitHubError as exc:
             if exc.status != 404 or not self.token:
                 raise
-            response = self.open(path, authenticated=True)
-            return read_release(response), True
-        return read_release(response), False
+            return self.open(path, authenticated=True), True
+
+    def latest_release(self, project):
+        path = f"/repos/{project.repository}/releases"
+        if project.include_prereleases:
+            return self.latest_published_release(path)
+        response, restricted = self.open_public_or_private(f"{path}/latest")
+        return read_release(response), restricted
+
+    def latest_published_release(self, path):
+        page_path = f"{path}?per_page=100&page="
+        response, restricted = self.open_public_or_private(f"{page_path}1")
+        releases = self.release_pages(page_path, response, restricted)
+        published = (release for release in releases if is_published(release))
+        return max(published, key=publication_order, default=None), restricted
+
+    def release_pages(self, page_path, response, restricted):
+        for page in count(2):
+            links = response.headers.get("Link", "")
+            releases = read_release(response)
+            if not isinstance(releases, list):
+                raise SyncError("GitHub returned an invalid release list")
+            yield from releases
+            if 'rel="next"' not in links:
+                return
+            # Build the next request on api.github.com instead of following the supplied Link URL.
+            response = self.open(f"{page_path}{page}", authenticated=restricted)
 
     def asset(self, project, metadata):
         return self.open(
@@ -221,15 +245,27 @@ def read_release(response):
         raise SyncError("GitHub returned invalid release metadata") from None
 
 
+def is_published(release):
+    return isinstance(release, dict) and release.get("draft") is False
+
+
+def publication_order(release):
+    try:
+        return timestamp(release.get("published_at"))
+    except (ValueError, OverflowError):
+        raise SyncError("GitHub returned an invalid release publication timestamp") from None
+
+
 def validate_release(release):
-    if not isinstance(release, dict):
-        raise SyncError("GitHub returned incomplete release metadata")
-    if release.get("draft") is not False or release.get("prerelease") is not False:
-        raise SyncError("GitHub did not return a published stable release")
+    if release is None:
+        raise SyncError("GitHub has no published releases")
+    if not is_published(release):
+        raise SyncError("GitHub did not return a published release")
     valid_fields = (
         positive_integer(release.get("id")),
         nonempty_text(release.get("tag_name")),
         isinstance(release.get("assets"), list),
+        type(release.get("prerelease")) is bool,
     )
     if not all(valid_fields):
         raise SyncError("GitHub returned incomplete release metadata")
@@ -262,10 +298,13 @@ def validate_asset(asset):
 
 def select_asset(project, release, restricted):
     validate_release(release)
+    if release["prerelease"] and not project.include_prereleases:
+        raise SyncError("GitHub did not return a stable release")
     asset = matching_asset(release["assets"], project.asset_pattern)
     validate_asset(asset)
     return {
         "repository": project.repository, "restricted": restricted, "version": release["tag_name"],
+        "prerelease": release["prerelease"],
         "release_id": release["id"], "asset_id": asset["id"], "filename": asset["name"],
         "size": asset["size"], "asset_updated_at": asset["updated_at"],
         "asset_digest": asset_digest(asset.get("digest")),

@@ -30,6 +30,7 @@
                         {% if installer %}
                         <ul class="download-details" aria-label="Installer details">
                             {% if installer.version %}<li>{{ installer.version }}</li>{% endif %}
+                            {% if installer.prerelease %}<li>Prerelease</li>{% endif %}
                             <li>{{ installer.size | installer_size }}</li>
                             <li>Updated <time datetime="{{ installer.updated.isoformat() }}">{{ installer.updated.strftime('%Y-%m-%d') }}</time></li>
                         </ul>

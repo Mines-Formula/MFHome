@@ -1,4 +1,4 @@
-"""Synchronize the latest stable GitHub installers to local MFHome storage."""
+"""Synchronize GitHub release installers to local MFHome storage."""
 
 import argparse
 import hashlib

@@ -47,6 +47,7 @@ class Project:
     description: str | None = None
     repository: str | None = None
     asset_pattern: str | None = None
+    include_prereleases: bool = False
     path: str | None = None
     version: str | None = None
 
@@ -60,6 +61,7 @@ class Installer:
     updated: datetime
     artifact: str | None = None
     sha256: str | None = None
+    prerelease: bool = False
 
 
 def safe_component(value):
@@ -123,8 +125,8 @@ def manual_source(entry):
     version = entry.get("version")
     if version is not None and not nonempty_text(version):
         raise ValueError("version must be a nonempty string")
-    if "asset_pattern" in entry:
-        raise ValueError("asset_pattern requires a GitHub source")
+    if {"asset_pattern", "include_prereleases"} & entry.keys():
+        raise ValueError("asset_pattern and include_prereleases require a GitHub source")
     return {"path": path, "version": version}
 
 
@@ -134,7 +136,18 @@ def github_source(entry):
         raise ValueError("asset_pattern must be a filename glob with valid character classes")
     if "version" in entry:
         raise ValueError("GitHub versions come from the release tag")
-    return {"repository": parse_repository(entry["github"]), "asset_pattern": pattern}
+    return {
+        "repository": parse_repository(entry["github"]),
+        "asset_pattern": pattern,
+        "include_prereleases": prerelease_option(entry),
+    }
+
+
+def prerelease_option(entry):
+    enabled = entry.get("include_prereleases", False)
+    if type(enabled) is not bool:
+        raise ValueError("include_prereleases must be a boolean")
+    return enabled
 
 
 def parse_repository(url):
@@ -233,7 +246,7 @@ def project_records(state, project):
     records = project_state(state, project).get("publications")
     if not isinstance(records, list):
         return []
-    return [record for record in records if valid_record(record, project.repository)]
+    return [{"prerelease": False, **record} for record in records if valid_record(record, project.repository)]
 
 
 RECORD_FIELDS = {
@@ -248,6 +261,8 @@ RECORD_FIELDS = {
 
 def valid_record(record, repository):
     if not isinstance(record, dict) or record.get("repository") != repository:
+        return False
+    if type(record.get("prerelease", False)) is not bool:
         return False
     return all(validate(record.get(field)) for field, validate in RECORD_FIELDS.items())
 
@@ -281,13 +296,15 @@ def manual_installer(settings, project):
 
 
 def published_installer(settings, project, record):
+    if record["prerelease"] and not project.include_prereleases:
+        return None
     path = managed_path(settings, project, record["artifact"])
     size = file_info(path).st_size
     if size != record["size"]:
         raise ValueError("installer size differs from published size")
     return Installer(
         path, record["filename"], record["version"], size,
-        timestamp(record.get("downloaded_at")), record["artifact"], record["sha256"],
+        timestamp(record.get("downloaded_at")), record["artifact"], record["sha256"], record["prerelease"],
     )
 
 
