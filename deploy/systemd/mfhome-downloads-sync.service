@@ -1,0 +1,12 @@
+[Unit]
+Description=Sync MFHome download installers
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=zain_m
+WorkingDirectory=/srv/formula/MFHome
+EnvironmentFile=/srv/formula/mfhome-secrets/sync.env
+Environment=MFHOME_DOWNLOADS_DATA_DIR=/srv/formula/mfhome-data
+ExecStart=/usr/bin/python3.12 /srv/formula/MFHome/scripts/sync_downloads.py
