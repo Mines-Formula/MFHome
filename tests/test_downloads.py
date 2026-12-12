@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 
 from app import app
 from download_catalog import Settings, load_catalog, load_state
-from sync_downloads import GitHub, SyncError, run_sync, sync_lock
+from sync_downloads import GitHub, SyncError, SyncOptions, run_sync, sync_lock
 
 
 def installer(marker=b"A"):
@@ -78,7 +78,7 @@ class DownloadsTest(unittest.TestCase):
         return Response(self.data)
 
     def sync(self, **options):
-        return run_sync(self.settings, self.github, **options)
+        return run_sync(self.settings, self.github, SyncOptions(**options))
 
     def state(self):
         return load_state(self.settings)

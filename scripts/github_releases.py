@@ -84,6 +84,13 @@ def has_rate_limit(error, delay):
     return bool(error.fp and b"rate limit" in error.read(8192).lower())
 
 
+def successful_response(response):
+    if response.status != 200:
+        response.close()
+        raise GitHubError(response.status)
+    return response
+
+
 class GitHub:
     def __init__(self, token=None, opener=None, sleeper=time.sleep):
         self.token = token
@@ -94,7 +101,9 @@ class GitHub:
     def open(self, path, *, binary=False, authenticated=False):
         if time.time() < self.rate_limited_until:
             raise SyncError("GitHub rate limit is active. Try again after the indicated wait.")
-        url = API + path
+        return self.retry_request(API + path, binary, authenticated)
+
+    def retry_request(self, url, binary, authenticated):
         for backoff in (1, 2):
             try:
                 return self.follow_redirects(url, binary, authenticated)
@@ -117,7 +126,8 @@ class GitHub:
     def follow_redirects(self, url, binary, authenticated):
         for _ in range(6):
             try:
-                return self.request(url, self.headers(url, binary, authenticated))
+                response = self.request(url, self.headers(url, binary, authenticated))
+                return successful_response(response)
             except HTTPError as exc:
                 url = self.redirect_after_error(url, exc, binary)
         raise SyncError("GitHub sent too many redirects")
@@ -130,17 +140,13 @@ class GitHub:
 
     def request(self, url, headers):
         try:
-            response = self.opener(Request(url, headers=headers), timeout=30)
+            return self.opener(Request(url, headers=headers), timeout=30)
         except HTTPError:
             raise
         except NETWORK_ERRORS:
             raise RetryableError("GitHub connection failed or timed out") from None
         except ValueError:
             raise SyncError("GitHub request was malformed") from None
-        if response.status == 200:
-            return response
-        response.close()
-        raise GitHubError(response.status)
 
     def raise_http_error(self, response):
         delay = retry_after(response.headers.get("Retry-After"))
@@ -154,11 +160,7 @@ class GitHub:
     def redirect(url, location, binary):
         if not location:
             raise SyncError("GitHub redirect had no destination")
-        try:
-            new_url = urljoin(url, location)
-            target = urlsplit(new_url)
-        except ValueError:
-            raise SyncError("GitHub returned a malformed redirect") from None
+        new_url, target = parse_redirect(url, location)
         hosts = {"api.github.com"} | (ASSET_HOSTS if binary else set())
         if target.scheme != "https" or target.netloc not in hosts:
             raise SyncError("GitHub returned an unexpected download redirect")
@@ -193,17 +195,30 @@ class GitHub:
         )
 
 
-def read_release(response):
+def parse_redirect(url, location):
+    try:
+        new_url = urljoin(url, location)
+        return new_url, urlsplit(new_url)
+    except ValueError:
+        raise SyncError("GitHub returned a malformed redirect") from None
+
+
+def read_release_body(response):
     try:
         with response:
             payload = response.read(16 * CHUNK_SIZE + 1)
-        if len(payload) > 16 * CHUNK_SIZE:
-            raise SyncError("GitHub release metadata exceeds 16 MiB")
-        return json.loads(payload)
-    except (ValueError, RecursionError):
-        raise SyncError("GitHub returned invalid release metadata") from None
     except NETWORK_ERRORS:
         raise SyncError("GitHub release metadata download was interrupted") from None
+    if len(payload) > 16 * CHUNK_SIZE:
+        raise SyncError("GitHub release metadata exceeds 16 MiB")
+    return payload
+
+
+def read_release(response):
+    try:
+        return json.loads(read_release_body(response))
+    except (ValueError, RecursionError):
+        raise SyncError("GitHub returned invalid release metadata") from None
 
 
 def validate_release(release):
@@ -229,21 +244,26 @@ def matches_asset(asset, pattern):
     return not pattern or fnmatch.fnmatchcase(name.lower(), pattern.lower())
 
 
-def select_asset(project, release, restricted):
-    validate_release(release)
-    candidates = [
-        asset for asset in release["assets"]
-        if matches_asset(asset, project.asset_pattern)
-    ]
+def matching_asset(assets, pattern):
+    candidates = [asset for asset in assets if matches_asset(asset, pattern)]
     if len(candidates) != 1:
         raise SyncError(f"found {len(candidates)} matching uploaded .exe assets. Check the release and asset_pattern.")
-    asset = candidates[0]
+    return candidates[0]
+
+
+def validate_asset(asset):
     if not all((positive_integer(asset.get("id")), safe_component(asset["name"]), positive_integer(asset.get("size")))):
         raise SyncError("GitHub returned invalid installer metadata")
     try:
         timestamp(asset.get("updated_at"))
     except (ValueError, OverflowError):
         raise SyncError("GitHub returned an invalid asset modification timestamp") from None
+
+
+def select_asset(project, release, restricted):
+    validate_release(release)
+    asset = matching_asset(release["assets"], project.asset_pattern)
+    validate_asset(asset)
     return {
         "repository": project.repository, "restricted": restricted, "version": release["tag_name"],
         "release_id": release["id"], "asset_id": asset["id"], "filename": asset["name"],

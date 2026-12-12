@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -23,6 +24,13 @@ from github_releases import CHUNK_SIZE, NETWORK_ERRORS, GitHub, SyncError, selec
 
 LOG = logging.getLogger(__name__)
 RETRY_STATE_KEY = "_github_retry_at"
+
+
+@dataclass(frozen=True)
+class SyncOptions:
+    project_id: str | None = None
+    dry_run: bool = False
+    retention: int = 2
 
 
 def is_windows_executable(stream, size):
@@ -282,12 +290,12 @@ def selected_projects(projects, project_id):
     return []
 
 
-def run_sync(settings, github, *, project_id=None, dry_run=False, retention=2):
+def run_sync(settings, github, options=SyncOptions()):
     projects, errors = load_catalog(settings)
-    selected = selected_projects(projects, project_id)
+    selected = selected_projects(projects, options.project_id)
     if selected:
-        with nullcontext() if dry_run else sync_lock(settings):
-            sync = Synchronizer(settings, github, dry_run=dry_run, retention=retention)
+        with nullcontext() if options.dry_run else sync_lock(settings):
+            sync = Synchronizer(settings, github, dry_run=options.dry_run, retention=options.retention)
             errors += sync.synchronize(selected)
     return int(bool(errors))
 
@@ -305,8 +313,8 @@ def main():
     except ValueError:
         parser.error("MFHOME_DOWNLOADS_RETENTION must be a positive integer")
     try:
-        return run_sync(Settings.from_env(), GitHub(os.environ.get("MFHOME_DOWNLOADS_GITHUB_TOKEN")),
-                        retention=retention, **vars(args))
+        options = SyncOptions(retention=retention, **vars(args))
+        return run_sync(Settings.from_env(), GitHub(os.environ.get("MFHOME_DOWNLOADS_GITHUB_TOKEN")), options)
     except (SyncError, OSError) as exc:
         LOG.error("%s", exc)
         return 1
