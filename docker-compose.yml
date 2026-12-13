@@ -10,8 +10,6 @@ services:
       FLASK_ENV: production
       MFHOME_DOWNLOADS_CONFIG: /mfhome-config/downloads.json
       MFHOME_DOWNLOADS_DATA_DIR: /mfhome-data
-      MFHOME_DOWNLOADS_USERNAME: ${MFHOME_DOWNLOADS_USERNAME:-}
-      MFHOME_DOWNLOADS_PASSWORD: ${MFHOME_DOWNLOADS_PASSWORD:-}
     volumes:
       - "${MFHOME_DOWNLOADS_CONFIG_HOST_DIR:-./srcMFHome/config}:/mfhome-config:ro"
       - "${MFHOME_DOWNLOADS_HOST_DIR:-./mfhome-data}:/mfhome-data:ro"

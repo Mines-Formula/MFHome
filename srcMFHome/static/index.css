@@ -237,13 +237,6 @@ body {
     outline-offset: -4px;
 }
 
-.downloads-sign-in {
-    display: inline-block;
-    margin-top: 6px;
-    color: inherit;
-    text-underline-offset: 4px;
-}
-
 .download-list {
     display: grid;
     gap: 16px;
@@ -307,7 +300,6 @@ body {
     text-decoration: underline;
 }
 
-.downloads-sign-in:focus-visible,
 .download-button:focus-visible {
     outline: 3px solid var(--accent-orange);
     outline-offset: 4px;

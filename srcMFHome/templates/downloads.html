@@ -13,9 +13,6 @@
         <img class="site-logo" src="{{ url_for('static', filename='img/MFHome_White.png') }}" alt="Mines Formula logo">
         <div>
             <h1>Downloads</h1>
-            {% if show_sign_in %}
-            <a class="downloads-sign-in" href="{{ url_for('downloads_sign_in') }}">Sign in for restricted downloads</a>
-            {% endif %}
         </div>
     </header>
     <main class="page-content">

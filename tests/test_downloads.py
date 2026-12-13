@@ -1,4 +1,3 @@
-import base64
 import copy
 import hashlib
 import io
@@ -56,8 +55,6 @@ class DownloadsTest(unittest.TestCase):
         env = patch.dict(os.environ, {
             "MFHOME_DOWNLOADS_CONFIG": str(self.settings.config),
             "MFHOME_DOWNLOADS_DATA_DIR": str(self.settings.data),
-            "MFHOME_DOWNLOADS_USERNAME": "",
-            "MFHOME_DOWNLOADS_PASSWORD": "",
         })
         env.start()
         self.addCleanup(env.stop)
@@ -163,7 +160,7 @@ class DownloadsTest(unittest.TestCase):
         self.assertEqual(self.client.get(direct_url).status_code, 404)
         self.assertEqual(self.download().status_code, 404)
 
-    def test_private_prerelease_remains_restricted(self):
+    def test_private_prerelease_is_synced_with_github_token_and_served_locally(self):
         preview = dict(self.release, prerelease=True, published_at="2026-12-02T00:00:00Z")
         self.config(dict(PROJECT, include_prereleases=True))
 
@@ -178,12 +175,10 @@ class DownloadsTest(unittest.TestCase):
 
         self.github = GitHub(token="test-secret", opener=open_private)
         self.assertEqual(self.sync(), 0)
-        self.assertNotIn(b"Team Tool", self.client.get("/downloads").data)
-        self.assertEqual(self.download().status_code, 404)
-        with patch.dict(os.environ, MFHOME_DOWNLOADS_USERNAME="team", MFHOME_DOWNLOADS_PASSWORD="pw"):
-            auth = {"Authorization": "Basic " + base64.b64encode(b"team:pw").decode()}
-            self.assertIn(b"Prerelease", self.client.get("/downloads", headers=auth).data)
-            self.assertEqual(self.download(headers=auth).data, self.data)
+        self.assertTrue(self.state()["tool"]["restricted"])
+        with patch.object(socket.socket, "connect", side_effect=AssertionError("offline")):
+            self.assertIn(b"Prerelease", self.client.get("/downloads").data)
+            self.assertEqual(self.download().data, self.data)
 
     def test_new_release_and_replacement_within_release(self):
         self.assertEqual(self.sync(), 0)
@@ -441,13 +436,33 @@ class DownloadsTest(unittest.TestCase):
         self.github = GitHub(token="test-secret", opener=open_private)
         self.assertEqual(self.sync(), 0)
         self.assertNotIn("test-secret", self.settings.state.read_text())
-        self.assertNotIn(b"Team Tool", self.client.get("/downloads").data)
-        self.assertEqual(self.download().status_code, 404)
-        with patch.dict(os.environ, MFHOME_DOWNLOADS_USERNAME="team", MFHOME_DOWNLOADS_PASSWORD="pw"):
-            self.assertEqual(self.download().status_code, 401)
-            auth = {"Authorization": "Basic " + base64.b64encode(b"team:pw").decode()}
-            self.assertIn(b"Team Tool", self.client.get("/downloads", headers=auth).data)
-            self.assertEqual(self.download(headers=auth).data, self.data)
+        self.assertIn(b"Team Tool", self.client.get("/downloads").data)
+        self.assertEqual(self.download().data, self.data)
+
+    def test_all_synced_private_projects_are_available_without_web_sign_in(self):
+        restricted = dict(PROJECT, id="other", name="Other Private Tool")
+        self.config(PROJECT, restricted)
+
+        def open_private(request, timeout):
+            if not request.get_header("Authorization"):
+                raise HTTPError(request.full_url, 404, "", {}, None)
+            return self.open(request, timeout)
+
+        self.github = GitHub(token="test-secret", opener=open_private)
+        self.assertEqual(self.sync(), 0)
+
+        page = self.client.get("/downloads")
+        self.assertIn(b"Team Tool", page.data)
+        self.assertIn(b"Other Private Tool", page.data)
+        self.assertNotIn(b"Sign in", page.data)
+        self.assertEqual(self.client.get("/downloads/sign-in").status_code, 404)
+        self.assertEqual(self.download().data, self.data)
+        direct_url = self.client.get("/downloads/tool/download").location
+        response = self.client.get(direct_url, buffered=True)
+        self.assertEqual(response.data, self.data)
+        other = self.client.get("/downloads/other/download", follow_redirects=True, buffered=True)
+        self.assertEqual(other.data, self.data)
+        self.assertTrue(self.state()["tool"]["restricted"])
 
     def test_invalid_github_token_is_not_logged(self):
         def mock_open(request, timeout):
@@ -460,7 +475,7 @@ class DownloadsTest(unittest.TestCase):
             self.assertEqual(self.sync(), 1)
         self.assertNotIn("sentinel-secret", str(logs.output))
 
-    def test_private_transition_restricts_existing_installer_when_new_release_is_invalid(self):
+    def test_private_transition_preserves_existing_installer_when_new_release_is_invalid(self):
         self.assertEqual(self.sync(), 0)
         previous = self.publications()
         old_url = self.client.get("/downloads/tool/download").location
@@ -474,11 +489,10 @@ class DownloadsTest(unittest.TestCase):
         self.github = GitHub(token="test-secret", opener=open_private)
         self.assertEqual(self.sync(), 1)
         self.assertEqual(self.publications(), previous)
-        self.assertNotIn(b"Team Tool", self.client.get("/downloads").data)
-        self.assertEqual(self.client.get(old_url).status_code, 404)
-        with patch.dict(os.environ, MFHOME_DOWNLOADS_USERNAME="team", MFHOME_DOWNLOADS_PASSWORD="pw"):
-            auth = {"Authorization": "Basic " + base64.b64encode(b"team:pw").decode()}
-            self.assertEqual(self.download(headers=auth).data, self.data)
+        self.assertIn(b"Team Tool", self.client.get("/downloads").data)
+        self.assertTrue(self.state()["tool"]["restricted"])
+        self.assertEqual(self.client.get(old_url, buffered=True).data, self.data)
+        self.assertEqual(self.download().data, self.data)
 
     def test_auth_rate_limit_and_outage(self):
         self.assertEqual(self.sync(), 0)

@@ -80,30 +80,20 @@ successful sync. A new local entry becomes available as soon as its file exists.
 
 ## Private GitHub repositories
 
-MFHome has no application-wide login. The updater checks the latest release
+The updater checks the latest release
 anonymously first. For projects that opt into prereleases, it checks the
 repository's release list instead. If the request returns 404, an optional
 `MFHOME_DOWNLOADS_GITHUB_TOKEN` lets it try again. A release that requires that
-token is marked restricted. Use a fine-grained token scoped to the intended
+token is recorded as requiring GitHub authentication. Use a fine-grained token scoped to the intended
 repositories with **Contents: Read-only** access and expose it only to the
 updater. GitHub never receives the user's download request. [GitHub release asset API](https://docs.github.com/en/rest/releases/assets#get-a-release-asset)
 
-If a public repository becomes private, keep the token configured so the next
-sync can confirm the change and restrict its existing publications. To revoke
-public access immediately, remove the project from the catalog before switching
-repository visibility. An offline MFHome cannot discover an upstream access
-change on its own.
-
-Restricted listings and both their stable and version-specific URLs are
-protected by HTTP Basic authentication. They are hidden and downloads return
-404 if either `MFHOME_DOWNLOADS_USERNAME` or `MFHOME_DOWNLOADS_PASSWORD` is
-missing. Set those values through the web service's protected Compose `.env`
-or deployment environment, recreate the container, and distribute the sign-in
-credentials only to the intended audience. Enable them only when clients reach
-MFHome over HTTPS and cannot bypass that HTTPS boundary. The existing direct
-HTTP service on port 80 does not meet that condition. Keep the web sign-in
-password separate from the GitHub token. Use single-quoted Compose `.env`
-values for literal passwords that contain characters such as `$`.
+Anyone who can reach MFHome can download its published installers, including
+installers synced from private GitHub repositories. Use the deployment's
+network access controls to limit who can reach MFHome, and list only software
+approved for that audience. To withdraw an installer from MFHome, remove its
+project from the catalog. Changing upstream repository visibility alone leaves
+previously published installers available on MFHome.
 
 ## Run and schedule synchronization
 
@@ -179,8 +169,6 @@ the updater cron job on the host.
 environment:
   MFHOME_DOWNLOADS_CONFIG: /mfhome-config/downloads.json
   MFHOME_DOWNLOADS_DATA_DIR: /mfhome-data
-  MFHOME_DOWNLOADS_USERNAME: ${MFHOME_DOWNLOADS_USERNAME:-}
-  MFHOME_DOWNLOADS_PASSWORD: ${MFHOME_DOWNLOADS_PASSWORD:-}
 volumes:
   - /srv/formula/MFHome/srcMFHome/config:/mfhome-config:ro
   - /srv/formula/mfhome-data:/mfhome-data:ro
@@ -195,9 +183,8 @@ use separate checkouts and should always use separate data directories.
 
 - Check the schedule log, then run `--dry-run --project <id>`. A project can be
   unavailable if the catalog is invalid, its manual file is missing, or it has
-  no valid publication for its configured repository. If authentication is
-  missing for a restricted installer, use the Downloads sign-in link after
-  the site administrator has configured HTTPS and credentials.
+  no valid publication for its configured repository. For a private GitHub
+  source, check the updater token's repository access.
 - If a GitHub update fails, the last working installer stays available.
   Check that the release is allowed by the project's release policy, the asset
   pattern matches exactly one uploaded `.exe`, and the updater can reach GitHub. A size or digest error
@@ -210,8 +197,7 @@ use separate checkouts and should always use separate data directories.
   remains usable while its publication is retained.
 - To roll the stable link back to known-good bytes, publish the approved
   previous executable as a new latest stable release in the same source
-  repository and run the updater for that project. Leaving the source unchanged
-  keeps its access policy in effect. For manual software, restore the known-good
+  repository and run the updater for that project. For manual software, restore the known-good
   file and update its configured version if needed.
 - Keep backups of the data directory. Removing a catalog entry or changing
   its repository makes the old source unavailable immediately. Publications

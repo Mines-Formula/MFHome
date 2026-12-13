@@ -1,10 +1,7 @@
-import hmac
-import os
-
-from flask import Flask, Response, abort, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 
 from download_catalog import (
-    ARTIFACT, Settings, load_catalog, load_state, local_installer, project_records, project_state,
+    ARTIFACT, Settings, load_catalog, load_state, local_installer, project_records,
 )
 
 app = Flask(__name__)
@@ -12,24 +9,6 @@ app = Flask(__name__)
 @app.route('/')
 def home():
     return render_template('index.html')
-
-
-def downloads_credentials():
-    return os.environ.get("MFHOME_DOWNLOADS_USERNAME"), os.environ.get("MFHOME_DOWNLOADS_PASSWORD")
-
-
-def authenticated():
-    username, password = downloads_credentials()
-    auth = request.authorization
-    if not (username and password and auth and auth.type == "basic" and auth.username and auth.password):
-        return False
-    valid_user = hmac.compare_digest(auth.username.encode(), username.encode())
-    valid_password = hmac.compare_digest(auth.password.encode(), password.encode())
-    return valid_user and valid_password
-
-
-def challenge():
-    return Response(status=401, headers={"WWW-Authenticate": 'Basic realm="MFHome Downloads", charset="UTF-8"'})
 
 
 @app.after_request
@@ -52,38 +31,21 @@ def downloads():
     settings = Settings.from_env()
     projects, _ = load_catalog(settings)
     state = load_state(settings)
-    authorized = authenticated()
-    listings = []
-    for project in projects.values():
-        records = project_records(state, project) if project.repository else []
-        if not authorized and project_state(state, project).get("restricted"):
-            continue
-        installer = current_installer(settings, project, records, authorized)
-        listings.append((project, installer))
-    return render_template(
-        "downloads.html", listings=listings,
-        show_sign_in=all(downloads_credentials()) and not authorized,
-    )
+    listings = [
+        (project, current_installer(settings, project, project_records(state, project)))
+        for project in projects.values()
+    ]
+    return render_template("downloads.html", listings=listings)
 
 
-def current_installer(settings, project, records, authorized):
+def current_installer(settings, project, records):
     if project.path:
         return local_installer(settings, project)
     for record in records:
-        if authorized or not record["restricted"]:
-            installer = local_installer(settings, project, record)
-            if installer:
-                return installer
+        installer = local_installer(settings, project, record)
+        if installer:
+            return installer
     return None
-
-
-@app.get("/downloads/sign-in")
-def downloads_sign_in():
-    if not all(downloads_credentials()):
-        abort(404)
-    if not authenticated():
-        return challenge()
-    return redirect(url_for("downloads"))
 
 
 @app.get("/downloads/<project_id>/download")
@@ -99,13 +61,8 @@ def download_installer(project_id, artifact=None):
     record = next((item for item in records if item["artifact"] == artifact), None)
     if artifact and record is None:
         abort(404)
-    authorized = authenticated()
-    if not authorized and (project_state(state, project).get("restricted") or (record and record["restricted"])):
-        if not all(downloads_credentials()):
-            abort(404)
-        return challenge()
     installer = (local_installer(settings, project, record) if artifact
-                 else current_installer(settings, project, records, authorized))
+                 else current_installer(settings, project, records))
     if not installer:
         abort(404)
     if installer.artifact and not artifact:

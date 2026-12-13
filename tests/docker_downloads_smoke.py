@@ -6,10 +6,10 @@ import os
 import subprocess
 import sys
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from download_catalog import Settings
+from download_catalog import Settings, load_state
 from sync_downloads import GitHub, run_sync
 from test_downloads import MANUAL, PROJECT, Response, installer, make_release
 
@@ -23,11 +23,14 @@ def seed():
     binary = installer(b"G")
 
     def mock_github(request, timeout):
+        if not request.get_header("Authorization"):
+            raise HTTPError(request.full_url, 404, "", {}, None)
         if request.full_url.endswith("/latest"):
             return Response(json.dumps(make_release(binary, version="v2.5.0")).encode())
         return Response(binary)
 
-    assert run_sync(settings, GitHub(opener=mock_github)) == 0
+    assert run_sync(settings, GitHub(token="fixture-token", opener=mock_github)) == 0
+    assert load_state(settings)["tool"]["restricted"]
 
 
 def verify():
@@ -63,7 +66,7 @@ def verify():
                     assert download.read() == b""
                 with urlopen(Request(artifact_url, headers={"Range": "bytes=0-1"})) as download:
                     assert download.status == 206 and download.read() == b"MZ"
-            print("Offline HTTP verification passed for synchronized and manual installers.", flush=True)
+            print("Offline HTTP verification passed for private-repository and manual installers.", flush=True)
         finally:
             app.terminate()
             app.wait(timeout=5)
