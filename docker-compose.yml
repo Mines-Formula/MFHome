@@ -7,5 +7,10 @@ services:
     ports:
       - "80:80"
     environment:
-      - FLASK_ENV=production
+      FLASK_ENV: production
+      MFHOME_DOWNLOADS_CONFIG: /mfhome-config/downloads.json
+      MFHOME_DOWNLOADS_DATA_DIR: /mfhome-data
+    volumes:
+      - "${MFHOME_DOWNLOADS_CONFIG_HOST_DIR:-./srcMFHome/config}:/mfhome-config:ro"
+      - "${MFHOME_DOWNLOADS_HOST_DIR:-./mfhome-data}:/mfhome-data:ro"
     restart: unless-stopped

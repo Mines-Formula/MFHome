@@ -12,6 +12,12 @@ build/
 develop-eggs/
 dist/
 downloads/
+mfhome-data/
+download_state.json
+.download-sync.lock
+*.exe
+*.msi
+*.msix
 eggs/
 .eggs/
 lib/

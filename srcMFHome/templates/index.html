@@ -4,9 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MFHome | Mines Formula</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/MFHome.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='index.css') }}">
 </head>
 <body>
+    {% include 'site_nav.html' %}
     <header class="site-header">
         <img class="site-logo" src="{{ url_for('static', filename='img/MFHome_White.png') }}" alt="Mines Formula logo">
         <div>

@@ -1,0 +1,5 @@
+<nav class="site-tabs" aria-label="Main navigation">
+    {% for endpoint, label in [('home', 'Home'), ('downloads', 'Downloads')] %}
+    <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</nav>

@@ -37,9 +37,12 @@ jobs:
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
-        flake8 srcMFHome --count --select=E9,F63,F7,F82 --show-source --statistics
+        flake8 srcMFHome scripts tests --count --select=E9,F63,F7,F82 --show-source --statistics
         # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
         flake8 srcMFHome --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+    - name: Test downloads and homepage
+      run: PYTHONPATH=srcMFHome:scripts python -m unittest discover -s tests -v
 
     - name: Validate Docker Compose configuration
       run: |
@@ -53,6 +56,23 @@ jobs:
         docker compose \
           -f docker-compose.yml \
           up --detach --build --remove-orphans --wait
+
+    - name: Verify persistent downloads without external networking
+      run: |
+        data_dir=$(mktemp -d)
+        image=$(docker compose images -q web)
+        common=(--rm --network none
+          --mount "type=bind,source=$PWD,target=/workspace,readonly"
+          -e PYTHONPATH=/srcMFHome:/workspace/scripts
+          -e MFHOME_DOWNLOADS_CONFIG=/mfhome-data/test-catalog.json
+          -e MFHOME_DOWNLOADS_DATA_DIR=/mfhome-data)
+        docker run "${common[@]}" --mount "type=bind,source=$data_dir,target=/mfhome-data" \
+          "$image" python /workspace/tests/docker_downloads_smoke.py seed
+        for attempt in 1 2; do
+          echo "Offline container check $attempt"
+          docker run "${common[@]}" --mount "type=bind,source=$data_dir,target=/mfhome-data,readonly" \
+            "$image" python /workspace/tests/docker_downloads_smoke.py verify
+        done
 
     - name: Validate Docker Server Configuration
       run: |

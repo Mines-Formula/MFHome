@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Downloads | MFHome</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/MFHome.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='index.css') }}">
+</head>
+<body>
+    {% include 'site_nav.html' %}
+    <header class="site-header">
+        <img class="site-logo" src="{{ url_for('static', filename='img/MFHome_White.png') }}" alt="Mines Formula logo">
+        <div>
+            <h1>Downloads</h1>
+        </div>
+    </header>
+    <main class="page-content">
+        <section class="tool-section" aria-label="Software downloads">
+            {% if listings %}
+            <ul class="download-list">
+                {% for project, installer in listings %}
+                <li class="download-card">
+                    <div>
+                        <h2>{{ project.name }}</h2>
+                        {% if project.description %}<p>{{ project.description }}</p>{% endif %}
+                        {% if installer %}
+                        <ul class="download-details" aria-label="Installer details">
+                            {% if installer.version %}<li>{{ installer.version }}</li>{% endif %}
+                            {% if installer.prerelease %}<li>Prerelease</li>{% endif %}
+                            <li>{{ installer.size | installer_size }}</li>
+                            <li>Updated <time datetime="{{ installer.updated.isoformat() }}">{{ installer.updated.strftime('%Y-%m-%d') }}</time></li>
+                        </ul>
+                        {% endif %}
+                    </div>
+                    {% if installer %}
+                    <a class="download-button" href="{{ url_for('download_installer', project_id=project.id) }}"
+                       aria-label="Download {{ project.name }}">Download</a>
+                    {% else %}
+                    <span class="download-status">Unavailable</span>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="download-status">No software downloads are available yet.</p>
+            {% endif %}
+        </section>
+    </main>
+</body>
+</html>

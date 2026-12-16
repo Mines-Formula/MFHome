@@ -1,0 +1,15 @@
+*
+!Dockerfile
+!requirements.txt
+!app.py
+!download_catalog.py
+!config/
+!config/downloads.json
+!static/
+!static/**
+!templates/
+!templates/**
+**/*.[eE][xX][eE]
+**/*.[mM][sS][iI]
+**/*.[mM][sS][iI][xX]
+**/download_state.json

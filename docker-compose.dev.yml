@@ -8,4 +8,9 @@ services:
       - "81:80"
     environment:
       - FLASK_ENV=development
+      - MFHOME_DOWNLOADS_CONFIG=/mfhome-config/downloads.json
+      - MFHOME_DOWNLOADS_DATA_DIR=/mfhome-data
+    volumes:
+      - "./srcMFHome/config:/mfhome-config:ro"
+      - "${MFHOME_DEV_DOWNLOADS_HOST_DIR:-./mfhome-data}:/mfhome-data:ro"
     restart: unless-stopped
