@@ -170,13 +170,16 @@ body {
 .tool-grid-secondary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .tool {
+    --tool-padding: 12px;
+    --tool-border-width: 1px;
+    --tool-art-radius: 3px;
     display: grid;
     align-content: start;
     gap: 6px;
     height: 100%;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    padding: var(--tool-padding);
+    border: var(--tool-border-width) solid var(--line);
+    border-radius: calc(var(--tool-art-radius) + var(--tool-padding) + var(--tool-border-width));
     color: inherit;
     background: var(--paper);
     text-decoration: none;
@@ -195,7 +198,7 @@ body {
     place-items: center;
     margin-bottom: 5px;
     padding: 6px 12px;
-    border-radius: 7px;
+    border-radius: var(--tool-art-radius);
     background: linear-gradient(155deg, #f4f7fc, #e8eff8);
 }
 
