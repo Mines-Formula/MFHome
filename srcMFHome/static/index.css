@@ -321,6 +321,19 @@ body {
 .download-state h2 { margin-bottom: 4px; }
 .download-state .download-button { margin-top: 14px; }
 
+@media (prefers-reduced-motion: no-preference) {
+    .download-button,
+    .devops-tools summary {
+        transition: scale 100ms ease-out;
+    }
+
+    .download-button:active,
+    .devops-tools summary:active {
+        scale: .97;
+        transition-duration: 0ms;
+    }
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;
