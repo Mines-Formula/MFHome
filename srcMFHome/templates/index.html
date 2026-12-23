@@ -4,9 +4,7 @@
 {% macro tool(name, description, image, url) %}
 <li>
     <a class="tool" href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ name }} (opens in a new tab)">
-        <span class="tool-art">
-            <img src="{{ url_for('static', filename='img/' ~ image) }}" alt="">
-        </span>
+        <img class="tool-art" src="{{ url_for('static', filename='img/' ~ image) }}" alt="">
         <span class="tool-title">{{ name }}</span>
         <span class="tool-description">{{ description }}</span>
     </a>

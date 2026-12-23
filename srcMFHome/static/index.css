@@ -104,9 +104,9 @@ body {
 }
 
 .site-logo {
-    width: 146px;
+    width: 148px;
     height: 96px;
-    object-fit: contain;
+    object-fit: cover;
     flex: none;
 }
 
@@ -170,42 +170,28 @@ body {
 .tool-grid-secondary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .tool {
-    --tool-padding: 12px;
-    --tool-border-width: 1px;
-    --tool-art-radius: 3px;
     display: grid;
     align-content: start;
     gap: 6px;
     height: 100%;
-    padding: var(--tool-padding);
-    border: var(--tool-border-width) solid var(--line);
-    border-radius: calc(var(--tool-art-radius) + var(--tool-padding) + var(--tool-border-width));
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
     color: inherit;
     background: var(--paper);
     text-decoration: none;
 }
 
-.tool:hover {
-    border-color: #6c86a7;
-    background: #f8fbff;
-}
+.tool:hover { border-color: #6c86a7; }
 
 .tool:hover .tool-title { text-decoration: underline; }
 
 .tool-art {
-    display: grid;
-    height: 114px;
-    place-items: center;
-    margin-bottom: 5px;
-    padding: 6px 12px;
-    border-radius: var(--tool-art-radius);
-    background: linear-gradient(155deg, #f4f7fc, #e8eff8);
-}
-
-.tool-art img {
     display: block;
     width: 100%;
-    height: 102px;
+    height: 114px;
+    margin-bottom: 5px;
+    padding: 6px 12px;
     object-fit: contain;
 }
 
@@ -357,7 +343,7 @@ body {
 @media (max-width: 520px) {
     .masthead::before { display: none; }
     .masthead-inner { gap: 14px; }
-    .site-logo { width: 88px; height: 58px; }
+    .site-logo { width: 104px; height: 58px; }
     .masthead h1 { font-size: 1.625rem; }
     .download-card { align-items: flex-start; flex-direction: column; }
 }
