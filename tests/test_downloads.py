@@ -366,7 +366,7 @@ class DownloadsTest(unittest.TestCase):
         self.assertEqual(self.sync(), 0)
         with patch.object(socket.socket, "connect", side_effect=AssertionError("offline")):
             home = self.client.get("/")
-            self.assertIn(b"Show additional DevOps tools", home.data)
+            self.assertIn(b"Additional DevOps tools", home.data)
             self.assertIn(b'href="/downloads"', home.data)
             page = self.client.get("/downloads")
             self.assertIn(b"Team Tool", page.data)
@@ -387,6 +387,20 @@ class DownloadsTest(unittest.TestCase):
             for url in ("/downloads/tool/download/../../download_state.json",
                         "/downloads/unknown/download", "/downloads/tool/download/staging.exe"):
                 self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_stale_download_keeps_catalog_navigation_and_404_status(self):
+        self.assertEqual(self.sync(), 0)
+        response = self.client.get("/downloads/tool/download/" + "0" * 32)
+        self.assertEqual(response.status_code, 404)
+        self.assertIn(b"Back to Downloads", response.data)
+        self.assertIn(b'href="/downloads" aria-current="page"', response.data)
+        self.assertTrue(response.cache_control.no_store)
+
+    def test_catalog_labels_windows_and_github_sync_date(self):
+        self.assertEqual(self.sync(), 0)
+        page = self.client.get("/downloads").data
+        self.assertIn(b"Download for Windows", page)
+        self.assertIn(b"Synced to MFHome", page)
 
     def test_malformed_or_stale_state_is_unavailable(self):
         self.assertEqual(self.sync(), 0)

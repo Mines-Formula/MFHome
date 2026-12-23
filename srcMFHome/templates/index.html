@@ -1,157 +1,45 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MFHome | Mines Formula</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/MFHome.png') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='index.css') }}">
-</head>
-<body>
-    {% include 'site_nav.html' %}
-    <header class="site-header">
-        <img class="site-logo" src="{{ url_for('static', filename='img/MFHome_White.png') }}" alt="Mines Formula logo">
-        <div>
-            <h1>Welcome to MFHome</h1>
-            <p class="site-description">Your hub for Mines Formula tools and resources.</p>
-        </div>
-    </header>
+{% extends 'base.html' %}
+{% set active_page = 'home' %}
 
-    <main class="page-content">
-        <section class="tool-section" aria-labelledby="user-tools-heading">
-            <div class="section-heading">
-                <div>
-                    <h2 id="user-tools-heading">User tools</h2>
-                </div>
-            </div>
-            <div class="tool-grid">
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:3000/" target="_blank" rel="noopener noreferrer" aria-label="Open Grafana">
-                        <img src="{{ url_for('static', filename='img/Grafana.png') }}" alt="Grafana">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>Grafana</h3>
-                        <p>The home of data visualizations and graphs.</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:4000/" target="_blank" rel="noopener noreferrer" aria-label="Open the Mines Formula Wiki">
-                        <img src="{{ url_for('static', filename='img/FormulaWiki.png') }}" alt="Mines Formula Wiki">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>Mines Formula Wiki</h3>
-                        <p>The central hub for team documentation and technical knowledge.</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="https://c2025-service-28767085-ba2d7d66.us.monday.app/" target="_blank" rel="noopener noreferrer" aria-label="Open budgeting">
-                        <img src="{{ url_for('static', filename='img/Budgeting.png') }}" alt="Budgeting">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>Budgeting</h3>
-                        <p>Manage budgeting, revenue, events, and vendors.</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:8081" target="_blank" rel="noopener noreferrer" aria-label="Open budgeting">
-                        <img src="{{ url_for('static', filename='img/Guido.png') }}" alt="Dyno">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>Dyno</h3>
-                        <p>Dynamometer control interface</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:6453/" target="_blank" rel="noopener noreferrer" aria-label="Open MFGames">
-                        <img src="{{ url_for('static', filename='img/MFGamesLogoForNow.png') }}" alt="MFGames">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>MFGames</h3>
-                        <p>Do you want to play a game too?</p>
-                    </div>
-                </article>
-            </div>
-        </section>
+{% macro tool(name, description, image, url, art='') %}
+<li>
+    <a class="tool" href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ name }} (opens in a new tab)">
+        <img class="tool-art{% if art %} tool-art--{{ art }}{% endif %}" src="{{ url_for('static', filename='img/' ~ image) }}" alt="">
+        <span class="tool-title">{{ name }}</span>
+        <span class="tool-description">{{ description }}</span>
+    </a>
+</li>
+{% endmacro %}
 
-        <section class="tool-section developer-section" aria-labelledby="developer-tools-heading">
-            <div class="section-heading">
-                <div>
-                    <h2 id="developer-tools-heading">Developer tools</h2>
-                </div>
-                <label class="devops-toggle" for="devopsToggle">
-                    <span>Show additional DevOps tools</span>
-                    <input type="checkbox" id="devopsToggle" aria-controls="additional-devops-tools">
-                </label>
-            </div>
-            <div class="tool-grid">
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:6767/" target="_blank" rel="noopener noreferrer" aria-label="Open The Pipeline">
-                        <img src="{{ url_for('static', filename='img/ThePipeline.png') }}" alt="The Pipeline">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>The Pipeline</h3>
-                        <p>Upload and manage team data.</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:8086/signin" target="_blank" rel="noopener noreferrer" aria-label="Open InfluxDB">
-                        <img src="{{ url_for('static', filename='img/InfluxDB.png') }}" alt="InfluxDB">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>InfluxDB</h3>
-                        <p>Where uploaded data connects to visualizations.</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:8222" target="_blank" rel="noopener noreferrer" aria-label="Open Vaultwarden">
-                        <img src="{{ url_for('static', filename='img/vaultwardenlogo.png') }}" alt="Vaultwarden">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>Vaultwarden</h3>
-                        <p>Securely access shared team secrets and tokens.</p>
-                    </div>
-                </article>
-            </div>
+{% block heading %}MFHome{% endblock %}
+{% block introduction %}<p class="masthead-description">Mines Formula tools and resources</p>{% endblock %}
 
-            <div class="tool-grid additional-devops-tools" id="additional-devops-tools" hidden>
-                <article class="tool">
-                    <a class="tool-logo tool-logo--large" href="http://fsaelinux.mines.edu:6768/" target="_blank" rel="noopener noreferrer" aria-label="Open DevOps Pipeline">
-                        <img src="{{ url_for('static', filename='img/TheDevPipeline.png') }}" alt="DevOps Pipeline">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>DevOps Pipeline</h3>
-                        <p>Developer environment for pipeline debugging.</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo" href="http://fsaelinux.mines.edu:81/" target="_blank" rel="noopener noreferrer" aria-label="Open DevOps MFHome">
-                        <img src="{{ url_for('static', filename='img/MFDev.png') }}" alt="DevOps MFHome">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>DevOps MFHome</h3>
-                        <p>Development and debugging hub for MFHome.</p>
-                    </div>
-                </article>
-                <article class="tool">
-                    <a class="tool-logo" href="http://fsaelinux.mines.edu:8888/" target="_blank" rel="noopener noreferrer" aria-label="Open Dozzle">
-                        <img src="{{ url_for('static', filename='img/DozzleLogo.png') }}" alt="Dozzle">
-                    </a>
-                    <div class="tool-copy">
-                        <h3>Dozzle</h3>
-                        <p>A real-time web-based viewer for Docker containers.</p>
-                    </div>
-                </article>
-            </div>
-        </section>
-    </main>
+{% block content %}
+<section class="tool-section" aria-labelledby="user-tools-heading">
+    <h2 id="user-tools-heading">User tools</h2>
+    <ul class="tool-grid">
+        {{ tool('Grafana', 'Explore team data dashboards.', 'Grafana.png', 'http://fsaelinux.mines.edu:3000/', 'wide') }}
+        {{ tool('Mines Formula Wiki', 'Find team documentation and technical guides.', 'FormulaWiki.png', 'http://fsaelinux.mines.edu:4000/', 'wide') }}
+        {{ tool('Budgeting', 'Manage budgeting, revenue, events, and vendors.', 'Budgeting.png', 'https://c2025-service-28767085-ba2d7d66.us.monday.app/') }}
+        {{ tool('Dyno', 'Open the dynamometer control interface.', 'Guido.png', 'http://fsaelinux.mines.edu:8081') }}
+        {{ tool('MFGames', 'Play games with Mines Formula.', 'MFGamesLogoForNow.png', 'http://fsaelinux.mines.edu:6453/') }}
+    </ul>
+</section>
 
-    <script>
-        const devopsToggle = document.getElementById("devopsToggle");
-        const additionalTools = document.getElementById("additional-devops-tools");
-
-        devopsToggle.addEventListener("change", function() {
-            additionalTools.hidden = !this.checked;
-        });
-    </script>
-</body>
-</html>
+<section class="tool-section" aria-labelledby="developer-tools-heading">
+    <h2 id="developer-tools-heading">Developer tools</h2>
+    <ul class="tool-grid">
+        {{ tool('The Pipeline', 'Upload and manage team data.', 'ThePipeline.png', 'http://fsaelinux.mines.edu:6767/', 'pipeline') }}
+        {{ tool('InfluxDB', 'Explore data stored for visualizations.', 'InfluxDB.png', 'http://fsaelinux.mines.edu:8086/signin', 'wide') }}
+        {{ tool('Vaultwarden', 'Access shared team secrets and tokens.', 'vaultwardenlogo.png', 'http://fsaelinux.mines.edu:8222') }}
+    </ul>
+    <details class="devops-tools">
+        <summary>Additional DevOps tools</summary>
+        <ul class="tool-grid">
+            {{ tool('DevOps Pipeline', 'Debug the Pipeline in its development environment.', 'TheDevPipeline.png', 'http://fsaelinux.mines.edu:6768/', 'pipeline') }}
+            {{ tool('DevOps MFHome', 'Open the MFHome development environment.', 'MFDev.png', 'http://fsaelinux.mines.edu:81/', 'wide') }}
+            {{ tool('Dozzle', 'View live Docker container logs.', 'DozzleLogo.png', 'http://fsaelinux.mines.edu:8888/') }}
+        </ul>
+    </details>
+</section>
+{% endblock %}
