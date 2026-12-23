@@ -308,15 +308,6 @@ body {
 .download-state .download-button { margin-top: 14px; }
 
 @media (prefers-reduced-motion: no-preference) {
-    .page-content {
-        transition: translate 320ms cubic-bezier(.18, .9, .25, 1);
-    }
-
-    .page-content.is-pulling {
-        translate: 0 var(--pull);
-        transition: translate 65ms ease-out;
-    }
-
     .download-button,
     .devops-tools summary {
         transition: scale 100ms ease-out;

@@ -6,7 +6,9 @@
     <title>{% block title %}MFHome | Mines Formula{% endblock %}</title>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/MFHome.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='index.css') }}">
+    {% if active_page == 'home' %}
     <script defer src="{{ url_for('static', filename='overscroll.js') }}"></script>
+    {% endif %}
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>

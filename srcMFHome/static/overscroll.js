@@ -1,30 +1,46 @@
 const content = document.querySelector(".page-content");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-let distance = 0;
-let releaseTimer;
+const maxPull = 26; // Stay within the 28px gap below the masthead.
+let target = 0;
+let offset = 0;
+let lastFrame = 0;
+let frame;
 let touchY;
 
-function release() {
-    if (!distance) return;
-    clearTimeout(releaseTimer);
-    distance = 0;
-    content.classList.remove("is-pulling");
-    content.style.removeProperty("--pull");
+function reset() {
+    cancelAnimationFrame(frame);
+    frame = undefined;
+    target = offset = 0;
+    content.style.removeProperty("translate");
+}
+
+function animate(now) {
+    const elapsed = Math.max(0, now - lastFrame);
+    lastFrame = now;
+    // Follow the pull quickly, then let it decay even during trackpad momentum.
+    offset += (target - offset) * (1 - Math.exp(-elapsed / 20));
+    target *= Math.exp(-elapsed / 110);
+    if (target < 0.1 && offset < 0.1) {
+        reset();
+        return;
+    }
+    content.style.translate = `0 -${offset}px`;
+    frame = requestAnimationFrame(animate);
 }
 
 function pull(delta) {
     const page = document.scrollingElement;
-    if (reducedMotion.matches || delta <= 0 ||
-        page.scrollTop + page.clientHeight < page.scrollHeight - 1) {
-        release();
+    if (delta <= 0 || page.scrollHeight - page.clientHeight - page.scrollTop > 1) {
+        target = 0;
         return;
     }
+    if (reducedMotion.matches) return;
 
-    // Increase resistance near the limit, keeping the content below the masthead.
-    distance += delta;
-    const offset = 22 * (1 - Math.exp(-distance / 150));
-    content.classList.add("is-pulling");
-    content.style.setProperty("--pull", `-${offset}px`);
+    target += (maxPull - target) * (1 - Math.exp(-delta / 50));
+    if (frame === undefined) {
+        lastFrame = performance.now();
+        frame = requestAnimationFrame(animate);
+    }
 }
 
 window.addEventListener("wheel", event => {
@@ -32,12 +48,9 @@ window.addEventListener("wheel", event => {
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
         event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1;
     pull(event.deltaY * unit);
-    clearTimeout(releaseTimer);
-    if (distance) releaseTimer = setTimeout(release, 100);
 }, { passive: true });
 
 window.addEventListener("touchstart", event => {
-    release();
     touchY = event.touches[0].clientY;
 }, { passive: true });
 
@@ -48,7 +61,5 @@ window.addEventListener("touchmove", event => {
     touchY = nextY;
 }, { passive: true });
 
-window.addEventListener("touchend", release);
-window.addEventListener("touchcancel", release);
-window.addEventListener("pagehide", release);
-reducedMotion.addEventListener("change", release);
+window.addEventListener("pagehide", reset);
+reducedMotion.addEventListener("change", reset);
