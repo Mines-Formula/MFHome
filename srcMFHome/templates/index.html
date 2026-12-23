@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
 {% set active_page = 'home' %}
 
-{% macro tool(name, description, image, url) %}
+{% macro tool(name, description, image, url, art='') %}
 <li>
     <a class="tool" href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ name }} (opens in a new tab)">
-        <img class="tool-art" src="{{ url_for('static', filename='img/' ~ image) }}" alt="">
+        <img class="tool-art{% if art %} tool-art--{{ art }}{% endif %}" src="{{ url_for('static', filename='img/' ~ image) }}" alt="">
         <span class="tool-title">{{ name }}</span>
         <span class="tool-description">{{ description }}</span>
     </a>
@@ -18,8 +18,8 @@
 <section class="tool-section" aria-labelledby="user-tools-heading">
     <h2 id="user-tools-heading">User tools</h2>
     <ul class="tool-grid">
-        {{ tool('Grafana', 'Explore team data dashboards.', 'Grafana.png', 'http://fsaelinux.mines.edu:3000/') }}
-        {{ tool('Mines Formula Wiki', 'Find team documentation and technical guides.', 'FormulaWiki.png', 'http://fsaelinux.mines.edu:4000/') }}
+        {{ tool('Grafana', 'Explore team data dashboards.', 'Grafana.png', 'http://fsaelinux.mines.edu:3000/', 'wide') }}
+        {{ tool('Mines Formula Wiki', 'Find team documentation and technical guides.', 'FormulaWiki.png', 'http://fsaelinux.mines.edu:4000/', 'wide') }}
         {{ tool('Budgeting', 'Manage budgeting, revenue, events, and vendors.', 'Budgeting.png', 'https://c2025-service-28767085-ba2d7d66.us.monday.app/') }}
         {{ tool('Dyno', 'Open the dynamometer control interface.', 'Guido.png', 'http://fsaelinux.mines.edu:8081') }}
         {{ tool('MFGames', 'Play games with Mines Formula.', 'MFGamesLogoForNow.png', 'http://fsaelinux.mines.edu:6453/') }}
@@ -28,16 +28,16 @@
 
 <section class="tool-section" aria-labelledby="developer-tools-heading">
     <h2 id="developer-tools-heading">Developer tools</h2>
-    <ul class="tool-grid tool-grid-secondary">
-        {{ tool('The Pipeline', 'Upload and manage team data.', 'ThePipeline.png', 'http://fsaelinux.mines.edu:6767/') }}
-        {{ tool('InfluxDB', 'Explore data stored for visualizations.', 'InfluxDB.png', 'http://fsaelinux.mines.edu:8086/signin') }}
+    <ul class="tool-grid">
+        {{ tool('The Pipeline', 'Upload and manage team data.', 'ThePipeline.png', 'http://fsaelinux.mines.edu:6767/', 'pipeline') }}
+        {{ tool('InfluxDB', 'Explore data stored for visualizations.', 'InfluxDB.png', 'http://fsaelinux.mines.edu:8086/signin', 'wide') }}
         {{ tool('Vaultwarden', 'Access shared team secrets and tokens.', 'vaultwardenlogo.png', 'http://fsaelinux.mines.edu:8222') }}
     </ul>
     <details class="devops-tools">
         <summary>Additional DevOps tools</summary>
-        <ul class="tool-grid tool-grid-secondary">
-            {{ tool('DevOps Pipeline', 'Debug the Pipeline in its development environment.', 'TheDevPipeline.png', 'http://fsaelinux.mines.edu:6768/') }}
-            {{ tool('DevOps MFHome', 'Open the MFHome development environment.', 'MFDev.png', 'http://fsaelinux.mines.edu:81/') }}
+        <ul class="tool-grid">
+            {{ tool('DevOps Pipeline', 'Debug the Pipeline in its development environment.', 'TheDevPipeline.png', 'http://fsaelinux.mines.edu:6768/', 'pipeline') }}
+            {{ tool('DevOps MFHome', 'Open the MFHome development environment.', 'MFDev.png', 'http://fsaelinux.mines.edu:81/', 'wide') }}
             {{ tool('Dozzle', 'View live Docker container logs.', 'DozzleLogo.png', 'http://fsaelinux.mines.edu:8888/') }}
         </ul>
     </details>

@@ -21,11 +21,14 @@
                 {% if project.description %}<p>{{ project.description }}</p>{% endif %}
                 {% if installer %}
                 <ul class="download-details" aria-label="Installer details">
-                    {% if installer.prerelease %}<li class="release-status">Prerelease</li>{% endif %}
                     {% if installer.version %}<li>{{ installer.version }}</li>{% endif %}
+                    {% if installer.prerelease %}<li class="release-status">Prerelease</li>{% endif %}
                     <li>{{ installer.size | installer_size }}</li>
-                    <li>{{ 'Synced to MFHome' if installer.artifact else 'File updated' }} <time datetime="{{ installer.updated.isoformat() }}">{{ installer.updated.strftime('%Y-%m-%d') }}</time></li>
                 </ul>
+                <p class="download-date">
+                    {{ 'Synced to MFHome' if installer.artifact else 'File updated' }}
+                    <time datetime="{{ installer.updated.isoformat() }}">{{ installer.updated.strftime('%b %d, %Y') }}</time>
+                </p>
                 {% else %}
                 <p class="download-status"><strong>Unavailable</strong> · An installer is currently unavailable for this project.</p>
                 {% endif %}
